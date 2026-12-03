@@ -933,6 +933,14 @@
             <label class="setting-label">Default redirect destination <span class="setting-hint">(fallback when no sitemap node assigned)</span></label>
             <input type="text" id="ps-default-redirect" class="setting-input" placeholder="e.g. /home or https://example.com/">
           </div>
+          <div class="setting-group">
+            <label class="setting-label">Page ID prefix <span class="setting-hint">(optional — goes in front of each page’s fixed ID, e.g. “P” gives P00001; also stops Excel dropping the zeros from a CSV)</span></label>
+            <input type="text" id="ps-page-id-prefix" class="setting-input" maxlength="10" placeholder="e.g. P (leave blank for 00001)">
+          </div>
+          <div class="setting-group">
+            <label class="setting-label">Page ID digits <span class="setting-hint">(how many digits each ID is padded to, 3–10; 5 gives 00001 and covers 99,999 pages. Changing it rewrites every ID and keeps the numbers)</span></label>
+            <input type="number" id="ps-page-id-digits" class="setting-input" min="3" max="10" step="1">
+          </div>
           <div class="setting-divider"></div>
           <div class="setting-group">
             <label class="setting-label">Breadcrumb home label <span class="setting-hint">(optional — prepended to every on-page breadcrumb, e.g. “Home”)</span></label>
