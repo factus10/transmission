@@ -125,7 +125,10 @@ function computeColumnMap(headers, filePath, projectMap) {
 // reader — running it on project open is what lets a new app version add new
 // audit columns to projects created by an older version.
 function injectAndOrderAuditColumns(headers, rows, columnMap) {
-  const auditCols = [columnMap.kke, columnMap.tags, columnMap.notes, columnMap.group, columnMap.primaryTag,
+  const auditCols = [
+                     // Fixed, sortable per-page ID; values are assigned in the renderer (ensurePageIds)
+                     'Page_ID',
+                     columnMap.kke, columnMap.tags, columnMap.notes, columnMap.group, columnMap.primaryTag,
                      columnMap.smeDecision, columnMap.smeNotes, columnMap.contentOwner, columnMap.finalKke,
                      '_Flagged', '_AssessedAt', '_AssessmentResult', 'Redirect_Destination', 'Consolidate_Into',
                      'Published_Status', 'Page_Type', 'Content_Theme',
@@ -3015,6 +3018,7 @@ ipcMain.handle('get-prefs', () => {
     sidebarWidth:  prefs.sidebarWidth  || null,
     navPreviewOpen:  prefs.navPreviewOpen || false,
     navPreviewWidth: prefs.navPreviewWidth || null,
+    navColWidths:    prefs.navColWidths || null,
     sortOrder:     prefs.sortOrder     || '',
     filterText:    prefs.filterText    || '',
     rubricDir:       prefs.rubricDir       || getDefaultRubricDir(),

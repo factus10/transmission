@@ -103,7 +103,7 @@ The first time you open a file, Transmission quietly prepares it for auditing. Y
 
 #### Audit columns
 
-These are the fields you'll fill in as you work. `MRA_Recommendation` comes first; Tags, Notes, Group, and Primary Tag sit just after your URL column; and the rest (SME review, migration, CMS links, and components) are appended at the end. The complete list, with what each one is for, lives in the [Audit Columns reference](#audit-columns).
+These are the fields you'll fill in as you work. `Page_ID`, a fixed number for each page, comes first, then the decision columns; Tags, Notes, Group, and Primary Tag sit just after your URL column; and the rest (SME review, migration, CMS links, and components) are appended at the end. The complete list, with what each one is for, lives in the [Audit Columns reference](#audit-columns).
 
 #### Structural sheets
 
@@ -206,6 +206,8 @@ Open **File → Project Settings…** to find seven tabs. Five are described bel
 - **Client name** and **Project name** — shown in the progress dashboard and on exported reports.
 - **Site domain** — the canonical domain for redirect and navigation paths: **one** URL, the domain the new site will live on (e.g. `https://business.example.edu`, optionally with a path). On a consolidation, don't list the source sites here — every redirect is built by putting a page's path after this value, so `https://a.edu; https://b.edu` produces destinations like `https://a.edu; https://b.edu/about`. The field refuses anything that isn't a single URL, and Transmission warns on open if a saved value isn't usable. It overrides the domain auto-detected from your URLs. If you change it later, existing redirects built on the old value are rewritten to the new one when you leave the field.
 - **Default redirect destination** — the fallback for Archive pages that don't have their own redirect. Change it and Transmission offers to update existing destinations that matched the old value (including blank ones).
+- **Page ID digits** — how many digits each page's fixed ID is padded to, from 3 to 10. Five (`00001`) covers 99,999 pages. When a file is numbered for the first time, Transmission picks a width with room for ten times its page count, so most audits never need to touch this. Raise it if an audit grows past what the IDs can hold; you can't lower it below the width of the highest ID in use. Changing it rewrites every Page ID and keeps every number.
+- **Page ID prefix** — optional text in front of every page's fixed ID, so `P` turns `00001` into `P00001`. Worth setting if anyone will open your CSV exports in Excel, which turns a bare `00001` into `1`. Changing it rewrites every Page ID and keeps every number. It can't end in a digit (that would read as part of the number), contain spaces or commas, or run past 10 characters.
 
 #### Decision states
 
@@ -1964,6 +1966,7 @@ Injected into every file on open if not already present.
 
 | Column | Purpose |
 |--------|---------|
+| **Page_ID** | A fixed, zero-padded number for the page (`00001`, or `P00001` with a prefix; digits and prefix are set in Project Settings → Identity). Assigned once in row order, given to new pages as they're added, never reused after a deletion, and read-only. Use it, not the **#** row position, to refer to a page |
 | **MRA_Recommendation** | Your Migrate/Revise/Archive/Consolidate/Exclude decision |
 | **Tags** | Comma-separated labels |
 | **Notes** | Free-text rationale |

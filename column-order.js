@@ -5,7 +5,8 @@
 // built, so an exported workbook read as crawl data with the audit scattered
 // through and after it. Every column now goes to one of three places:
 //
-//   LEAD — the decision, before everything: Final_MRA, then MRA_Recommendation.
+//   LEAD — the page's fixed Page_ID, then the decision: Final_MRA, then
+//          MRA_Recommendation.
 //          Final is first because once an SME round has happened it is the
 //          answer; the recommendation sits beside it so a difference shows.
 //   WORK — directly after the URL column: what the auditor writes about a page
@@ -22,7 +23,8 @@
 
 // Lower-case entries are columnMap keys, because the header may be a custom
 // name the auditor mapped (e.g. "Recommendation"); the rest are literal headers.
-const LEAD = ['finalKke', 'kke'];
+// Page_ID goes first of all: it is the row's fixed identifier.
+const LEAD = ['Page_ID', 'finalKke', 'kke'];
 
 const WORK_AFTER_URL = [
   'tags', 'notes', 'group', 'primaryTag',

@@ -6,6 +6,14 @@ major-version codenames drawn from The Smiths.
 
 ## [Unreleased]
 
+### Added
+
+- **Every page has a fixed Page ID.** A new **Page_ID** column, first in the sheet, gives each page a number that never changes: `00001`, `00002` and so on, zero-padded so the column sorts correctly even as text. Unlike the **#** column, which is the row's position and shifts when a row is deleted, a Page ID is safe to quote in an email or a ticket. Numbers are handed out in row order the first time you open a file, new pages (added by hand, promoted from a sitemap node, or brought in by Import/Merge) get the next one, and a deleted page's number is never reused. The number of digits is a project setting too (**Project Settings → Identity → Page ID digits**, 3 to 10). A file being numbered for the first time gets room for ten times its page count, so a 20,000-page audit starts at six digits (`000001`). Add an optional prefix in **Page ID prefix** (`P` gives `P00001`); a prefix also stops Excel dropping the zeros when it opens a CSV. Changing the digits or the prefix rewrites every ID and keeps every number. If the numbers ever outgrow the digits, Transmission says so when you open the file, since they would no longer sort correctly as text. Page IDs are read-only in the app, and they lead the Migration Tracker's **Source Pages** sheet.
+
+### Fixed
+
+- **Sitemap column widths stay where you put them.** Resizing a column in the Sitemap editor used to last only until the next edit: closing the node editor redrew the rows at their old width while the header kept the new one. The widths now stick through every redraw and are remembered between sessions.
+
 ## [2.28.1] — "Please, Please, Please, Let Me Get What I Want"
 
 ### Changed

@@ -151,7 +151,7 @@ const AUDIT_COL_DEFAULTS = {
 // add them blank, so a filter naming one is valid and simply reads blank — not
 // an "unknown field" error.
 const KNOWN_AUDIT_COLUMNS = [
-  '_Flagged', '_AssessedAt', '_AssessmentResult', 'Redirect_Destination', 'Consolidate_Into',
+  'Page_ID', '_Flagged', '_AssessedAt', '_AssessmentResult', 'Redirect_Destination', 'Consolidate_Into',
   'Published_Status', 'Page_Type', 'Content_Theme', 'Content_Nature', 'Migration_Track',
   'Suggested_MRA', 'Suggested_MRA_Sources', 'Source_CMS_URL', 'New_CMS_URL', 'Target_Content_Type',
   'Design_Patterns', 'Audiences', 'Primary_Audience', 'Jobs_Served', 'Source_Site', 'Page_Breadcrumb',

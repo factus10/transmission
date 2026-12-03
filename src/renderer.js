@@ -533,6 +533,7 @@ async function init() {
   bindIPCListeners();
   setupResizeHandle();
   setupNavPreview(prefs);
+  setupNavEditorColumnResize(prefs);
   setupWebviewEvents();
   setupTagDropdown();
   setupFieldPicker();
@@ -1430,6 +1431,18 @@ function loadData({ filePath, headers, rows, urlColumn, navTree, dataSheets, she
       : [];
   } catch { state.computedColumns = []; }
 
+  // Page IDs: fixed per page, assigned once. Dirtied when anything was written,
+  // so the numbers are saved rather than recomputed differently next time.
+  const pageIdRes = ensurePageIds();
+  if (pageIdRes.changed) {
+    setDirty(true);
+    if (pageIdRes.assigned > 0) showToast(`Assigned Page IDs to ${pageIdRes.assigned} page${pageIdRes.assigned !== 1 ? 's' : ''}`, 'info');
+    if (pageIdRes.duplicates > 0) showToast(`${pageIdRes.duplicates} duplicate Page ID${pageIdRes.duplicates !== 1 ? 's were' : ' was'} renumbered`, 'info');
+  }
+  if (pageIdRes.overflow) {
+    showToast(`Page IDs have outgrown ${pageIdDigits(state.projectSettings)} digits and won't sort correctly as text. Raise Page ID digits in Project Settings → Identity.`, 'info');
+  }
+
   detectDuplicates();
   applyFilter();
   renderColHeaders();
@@ -1489,6 +1502,123 @@ function showSessionResumeCue() {
 
 // ─── Filtering ────────────────────────────────────────────────────────────────
 
+// ─── Page ID: a fixed, sortable identifier per page ───────────────────────────
+// The "#" column in the sidebar and Table View is the row's position (origIndex
+// + 1). It shifts when a row is deleted, so it can't be quoted in an email or a
+// ticket. Page_ID is assigned once and never changes or gets reused:
+//  - The number is zero-padded to projectSettings.pageIdDigits (Project Settings →
+//    Identity; PAGE_ID_DIGITS_DEFAULT when unset) so the column sorts correctly
+//    as text as well as by number. A file numbered for the first time gets room
+//    for ten times its current page count (pageIdDigitsFor), so a large audit
+//    starts wide enough. Text sorting only holds while every number fits: when
+//    the numbers outgrow the width, the file still works, but loadData() says so.
+//  - projectSettings.pageIdPrefix (optional, Project Settings → Identity) goes in
+//    front. A prefix also stops Excel stripping the zeros when it opens a CSV.
+//  - projectSettings.pageIdNext is the high-water mark. Deleting the last page
+//    doesn't free its number.
+//  - A value Excel turned into a number (1 instead of 00001), or one carrying an
+//    old prefix, keeps its number and is re-written in the current format.
+//  - A duplicate (rows copied in Excel, say) keeps the first; later copies get new
+//    numbers, so the column stays unique.
+// The column is read-only in the UI: nothing in Table View or the field bar
+// edits it.
+const PAGE_ID_COL = 'Page_ID';
+const PAGE_ID_DIGITS_DEFAULT = 5;
+const PAGE_ID_DIGITS_MIN = 3;
+const PAGE_ID_DIGITS_MAX = 10;
+const PAGE_ID_PREFIX_MAX = 10;
+
+/** The project's padding width, clamped; the default when unset or unusable. */
+function pageIdDigits(settings) {
+  const n = parseInt(settings?.pageIdDigits, 10);
+  if (!Number.isFinite(n)) return PAGE_ID_DIGITS_DEFAULT;
+  return Math.min(PAGE_ID_DIGITS_MAX, Math.max(PAGE_ID_DIGITS_MIN, n));
+}
+
+/** The width for a file being numbered for the first time: room for ten times
+ *  today's page count, and never less than the default. */
+function pageIdDigitsFor(pageCount) {
+  const need = String(Math.max(1, pageCount) * 10).length;
+  return Math.min(PAGE_ID_DIGITS_MAX, Math.max(PAGE_ID_DIGITS_DEFAULT, need));
+}
+
+/** Clean a prefix the auditor typed. Returns '' for none, or null when it can't
+ *  be used: a prefix ending in a digit would read as part of the number. */
+function sanitizePageIdPrefix(raw) {
+  const p = String(raw ?? '').trim();
+  if (!p) return '';
+  if (p.length > PAGE_ID_PREFIX_MAX || /\d$/.test(p) || /[\s,]/.test(p)) return null;
+  return p;
+}
+
+function formatPageId(n, prefix, digits = PAGE_ID_DIGITS_DEFAULT) {
+  return (prefix || '') + String(n).padStart(digits, '0');
+}
+
+/** The number in a Page_ID cell, whatever its prefix, or null if it has none. */
+function parsePageIdNumber(val) {
+  const m = String(val ?? '').trim().match(/(\d+)$/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n >= 1 ? n : null;
+}
+
+/** Give every row a Page_ID, in row order. Pure apart from writing the cells.
+ *  `nextHint` is the stored high-water mark; returns the new one plus counts. */
+function assignPageIds(rows, prefix, nextHint, digits = PAGE_ID_DIGITS_DEFAULT) {
+  const seen = new Set();
+  const needs = [];
+  const needSet = new Set();
+  let max = 0;
+  let duplicates = 0;
+  rows.forEach(r => {
+    const raw = String(r[PAGE_ID_COL] ?? '').trim();
+    const n = parsePageIdNumber(raw);
+    if (n !== null && !seen.has(n)) {
+      seen.add(n);
+      if (n > max) max = n;
+      return;
+    }
+    if (raw) duplicates++;
+    needs.push(r);
+    needSet.add(r);
+  });
+  let next = Math.max(Number(nextHint) || 1, max + 1);
+  let reformatted = 0;
+  rows.forEach(r => {
+    if (needSet.has(r)) return;
+    const want = formatPageId(parsePageIdNumber(r[PAGE_ID_COL]), prefix, digits);
+    if (r[PAGE_ID_COL] !== want) { r[PAGE_ID_COL] = want; reformatted++; }
+  });
+  needs.forEach(r => { r[PAGE_ID_COL] = formatPageId(next++, prefix, digits); });
+  return { next, assigned: needs.length - duplicates, duplicates, reformatted };
+}
+
+/** Assign any missing Page_IDs in the open file and record the high-water mark.
+ *  Returns the counts; the caller decides whether to dirty the file and say so. */
+function ensurePageIds() {
+  if (!state.editedRows.length) return { next: 1, assigned: 0, duplicates: 0, reformatted: 0, changed: false };
+  if (!state.headers.includes(PAGE_ID_COL)) state.headers.unshift(PAGE_ID_COL);
+  const ps = state.projectSettings;
+  // First numbering of this file: pick a width with room to grow, and record it
+  // so it shows in Project Settings and never shifts on its own afterwards.
+  let widthSet = false;
+  if (ps.pageIdDigits == null || ps.pageIdDigits === '') {
+    const numbered = state.editedRows.some(r => parsePageIdNumber(r[PAGE_ID_COL]) !== null);
+    ps.pageIdDigits = numbered ? PAGE_ID_DIGITS_DEFAULT : pageIdDigitsFor(state.editedRows.length);
+    widthSet = true;
+  }
+  const digits = pageIdDigits(ps);
+  const prefix = sanitizePageIdPrefix(ps.pageIdPrefix) || '';
+  const res = assignPageIds(state.editedRows, prefix, ps.pageIdNext, digits);
+  const nextChanged = Number(ps.pageIdNext) !== res.next;
+  if (nextChanged) ps.pageIdNext = res.next;
+  res.changed = widthSet || nextChanged || res.assigned > 0 || res.duplicates > 0 || res.reformatted > 0;
+  // Numbers wider than the padding still work, but no longer sort as text.
+  res.overflow = String(res.next - 1).length > digits;
+  return res;
+}
+
 function addNewRow() {
   if (state.headers.length === 0) { showToast('Open a file first', 'error'); return; }
 
@@ -1546,6 +1676,7 @@ function addNewRow() {
     // Add to both rows arrays
     state.rows.push(newRow);
     state.editedRows.push(newRow);
+    ensurePageIds();
 
     setDirty(true);
     applyFilter();
@@ -8479,6 +8610,8 @@ const AUTOSAVE_DELAY_PROJECT = 400; // ms after last edit (.transmission — ~ms
 //   failed save by the caller). Exports pass false so the session log still
 //   belongs to the working file's next save.
 function buildSavePayload({ fullNav = false, drainLog = true } = {}) {
+  // Any row added by a path that didn't assign one still leaves with a Page ID.
+  ensurePageIds();
   const payload = {
     headers: state.headers,
     rows: state.editedRows.map(({ _rowIndex, ...rest }) => rest),
@@ -9586,6 +9719,53 @@ function setupSettings() {
     if (_tableViewOpen) renderTableView();
     if (_navEditorOpen) renderNavEditor();
   });
+  // Page ID prefix: committed on change (not per keystroke), because it rewrites
+  // every Page_ID in the file. The numbers never change, only the prefix.
+  const _pidPrefix = $('ps-page-id-prefix');
+  if (_pidPrefix) _pidPrefix.addEventListener('change', () => {
+    const clean = sanitizePageIdPrefix(_pidPrefix.value);
+    if (clean === null) {
+      showToast(`A Page ID prefix can't end in a digit or contain spaces or commas, and can be at most ${PAGE_ID_PREFIX_MAX} characters`, 'error');
+      _pidPrefix.value = state.projectSettings.pageIdPrefix || '';
+      return;
+    }
+    _pidPrefix.value = clean;
+    if (clean === (state.projectSettings.pageIdPrefix || '')) return;
+    if (clean) state.projectSettings.pageIdPrefix = clean;
+    else delete state.projectSettings.pageIdPrefix;
+    const res = ensurePageIds();
+    setDirty(true);
+    if (res.reformatted) showToast(`Updated ${res.reformatted} Page ID${res.reformatted !== 1 ? 's' : ''} to ${formatPageId(1, clean, pageIdDigits(state.projectSettings))}…`, 'success');
+    applyFilter();
+    if (state.selectedIndex !== null) renderMetaFields(state.editedRows[state.selectedIndex], state.selectedIndex);
+    if (_tableViewOpen) renderTableView();
+  });
+  // Page ID digits: also rewrites every ID (padding only — numbers never change).
+  // Refused below the width of the highest number in use, since narrower padding
+  // would leave the IDs unsortable as text for no gain.
+  const _pidDigits = $('ps-page-id-digits');
+  if (_pidDigits) _pidDigits.addEventListener('change', () => {
+    const ps = state.projectSettings;
+    const current = pageIdDigits(ps);
+    const n = parseInt(_pidDigits.value, 10);
+    const highest = Math.max(0, (Number(ps.pageIdNext) || 1) - 1);
+    const floor = Math.max(PAGE_ID_DIGITS_MIN, String(highest || 1).length);
+    if (!Number.isFinite(n) || n < floor || n > PAGE_ID_DIGITS_MAX) {
+      showToast(floor > PAGE_ID_DIGITS_MIN
+        ? `Page ID digits must be between ${floor} and ${PAGE_ID_DIGITS_MAX}: the highest Page ID in use is ${highest}`
+        : `Page ID digits must be between ${PAGE_ID_DIGITS_MIN} and ${PAGE_ID_DIGITS_MAX}`, 'error');
+      _pidDigits.value = current;
+      return;
+    }
+    if (n === current) return;
+    ps.pageIdDigits = n;
+    const res = ensurePageIds();
+    setDirty(true);
+    if (res.reformatted) showToast(`Updated ${res.reformatted} Page ID${res.reformatted !== 1 ? 's' : ''} to ${formatPageId(1, sanitizePageIdPrefix(ps.pageIdPrefix) || '', n)}…`, 'success');
+    applyFilter();
+    if (state.selectedIndex !== null) renderMetaFields(state.editedRows[state.selectedIndex], state.selectedIndex);
+    if (_tableViewOpen) renderTableView();
+  });
   const _bcMax = $('ps-breadcrumb-maxdepth');
   if (_bcMax) _bcMax.addEventListener('input', () => {
     const n = parseInt(_bcMax.value, 10);
@@ -10114,6 +10294,8 @@ function toggleProjectSettingsPopover() {
   { const v = validateSiteDomain(ps.siteDomain); showSiteDomainError(v.ok ? '' : v.error); }
   $('ps-default-redirect').value = ps.defaultRedirectUrl || '';
   if ($('ps-breadcrumb-home')) $('ps-breadcrumb-home').value = ps.breadcrumbHomeLabel || '';
+  if ($('ps-page-id-prefix')) $('ps-page-id-prefix').value = ps.pageIdPrefix || '';
+  if ($('ps-page-id-digits')) $('ps-page-id-digits').value = pageIdDigits(ps);
   if ($('ps-breadcrumb-maxdepth')) $('ps-breadcrumb-maxdepth').value = ps.breadcrumbMaxDepth || '';
   if ($('ps-sitemap-show-root')) $('ps-sitemap-show-root').checked = ps.sitemapShowSiteRoot === true;
   renderBrandPalette();
@@ -15214,6 +15396,7 @@ async function promoteHubNodeToRow(node) {
 
   state.rows.push(newRow);
   state.editedRows.push(newRow);
+  ensurePageIds();
   const origIndex = state.editedRows.length - 1;
   assignRowToNodeDirect(newRow, node);
 
@@ -16270,16 +16453,53 @@ function setupNavTree() {
     openNavNodesExportDialog();
   });
 
-  // Column resize handles
-  setupNavEditorColumnResize();
+  // Column resize handles are wired in init (setupNavEditorColumnResize(prefs)),
+  // since the saved widths come from prefs.
 }
 
-function setupNavEditorColumnResize() {
+// Sitemap column widths live in ONE injected stylesheet, never as inline
+// styles on cells. renderNavEditor() rebuilds every row (after a node edit, a
+// drag, a filter change), and rebuilt cells carry no inline width, so the
+// header kept its size while the rows snapped back (issue #4). A stylesheet
+// rule applies to rows that don't exist yet. Widths persist as prefs.navColWidths.
+const NAV_COL_RESIZABLE = ['ne-left', 'ne-col-slug', 'ne-col-path', 'ne-col-breadcrumb'];
+const NAV_COL_MIN_W = 60;
+let _navColWidths = {};
+
+function applyNavColWidths() {
+  let styleEl = document.getElementById('nav-col-widths-style');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'nav-col-widths-style';
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = navColWidthsCss(_navColWidths);
+}
+
+function navColWidthsCss(widths) {
+  return NAV_COL_RESIZABLE
+    .filter(c => Number(widths?.[c]) >= NAV_COL_MIN_W)
+    .map(c => `#nav-editor-col-headers .${c}, #nav-editor-body .${c} { width: ${Math.round(widths[c])}px; flex: none; }`)
+    .join('\n');
+}
+
+function setupNavEditorColumnResize(prefs) {
+  const saved = prefs?.navColWidths;
+  _navColWidths = {};
+  if (saved && typeof saved === 'object') {
+    NAV_COL_RESIZABLE.forEach(c => {
+      const w = Number(saved[c]);
+      if (w >= NAV_COL_MIN_W) _navColWidths[c] = w;
+    });
+  }
+  applyNavColWidths();
+
   const handles = document.querySelectorAll('#nav-editor-col-headers .ne-col-resize');
   handles.forEach(handle => {
     handle.addEventListener('mousedown', (e) => {
       e.preventDefault();
       const colClass = handle.dataset.col;
+      if (!NAV_COL_RESIZABLE.includes(colClass)) return;
 
       // Find the header element to the left of this handle
       const headerEl = handle.previousElementSibling;
@@ -16291,25 +16511,15 @@ function setupNavEditorColumnResize() {
       handle.classList.add('dragging');
 
       function onMouseMove(e) {
-        const delta = e.clientX - startX;
-        const newWidth = Math.max(60, startWidth + delta);
-
-        // Update header width
-        headerEl.style.width = newWidth + 'px';
-        headerEl.style.flex = 'none';
-
-        // Update all matching cells in the body
-        const bodyEls = document.querySelectorAll(`#nav-editor-body .${colClass}`);
-        bodyEls.forEach(el => {
-          el.style.width = newWidth + 'px';
-          el.style.flex = 'none';
-        });
+        _navColWidths[colClass] = Math.max(NAV_COL_MIN_W, startWidth + (e.clientX - startX));
+        applyNavColWidths();
       }
 
       function onMouseUp() {
         handle.classList.remove('dragging');
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
+        window.electronAPI.savePrefs({ navColWidths: { ..._navColWidths } });
       }
 
       document.addEventListener('mousemove', onMouseMove);
@@ -28829,7 +29039,7 @@ function buildSourcePagesSheet(sourceOpts) {
 
   const NATURE_LABEL = Object.fromEntries(CONTENT_NATURE_OPTIONS.map(v => [v, v ? contentNatureLabel(v, true) : '']));
   const aoa = [[
-    'Source URL', 'Title', 'MRA', 'Final MRA', 'Suggested MRA',
+    'Page ID', 'Source URL', 'Title', 'MRA', 'Final MRA', 'Suggested MRA',
     'Content Type', 'Renders As', 'Target Content Type',
     'Group', 'Primary Tag',
     'Primary Audience', 'Audiences', 'Source Site',
@@ -28849,6 +29059,7 @@ function buildSourcePagesSheet(sourceOpts) {
     const navID = String(r['Sitemap_ID'] || '').trim();
     const node = navID ? navById.get(navID) : null;
     aoa.push([
+      r[PAGE_ID_COL] || '',
       r[urlCol] || '',
       titleCol ? (r[titleCol] || '') : '',
       kke,
@@ -28873,7 +29084,7 @@ function buildSourcePagesSheet(sourceOpts) {
   return {
     name: 'Source Pages',
     aoa,
-    cols: [{ wch: 50 }, { wch: 35 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 24 }, { wch: 36 }, { wch: 24 }, { wch: 40 }, { wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 50 }]
+    cols: [{ wch: 10 }, { wch: 50 }, { wch: 35 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 24 }, { wch: 36 }, { wch: 24 }, { wch: 40 }, { wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 50 }]
   };
 }
 
@@ -32589,7 +32800,8 @@ async function importMergeAudit() {
       data.headers.forEach(h => {
         // Map imported header to current header (case-insensitive)
         const match = state.headers.find(sh => sh.toLowerCase() === h.toLowerCase());
-        if (match && impRow[h]) {
+        // Page IDs belong to this project; a new row gets the next one below.
+        if (match && impRow[h] && match !== PAGE_ID_COL) {
           let val = String(impRow[h] || '').trim();
           if (val === '—' || val === '-') val = '';
           if (val) newRow[match] = val;
@@ -32601,6 +32813,7 @@ async function importMergeAudit() {
       currentUrls.add(url);
       added++;
     });
+    if (added) ensurePageIds();
   }
 
   setDirty(true);

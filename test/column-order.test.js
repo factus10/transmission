@@ -9,7 +9,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { orderAuditColumns, WORK_AFTER_URL, TAIL_GROUPS } = require('../column-order');
+const { orderAuditColumns, LEAD, WORK_AFTER_URL, TAIL_GROUPS } = require('../column-order');
 
 const MAP = {
   kke: 'MRA_Recommendation', finalKke: 'Final_MRA', tags: 'Tags', notes: 'Notes',
@@ -65,6 +65,11 @@ describe('orderAuditColumns', () => {
     assert.deepEqual(ordered(out), out);
   });
 
+  test('Page_ID comes first of all', () => {
+    const r = ordered(['Address', 'Title 1', 'MRA_Recommendation', 'Final_MRA', 'Page_ID']);
+    assert.deepEqual(r, ['Page_ID', 'Final_MRA', 'MRA_Recommendation', 'Address', 'Title 1']);
+  });
+
   test('crawl columns before the URL stay before it', () => {
     const r = ordered(['Row', 'Address', 'Title 1', 'Notes', 'MRA_Recommendation']);
     assert.deepEqual(r, ['MRA_Recommendation', 'Row', 'Address', 'Notes', 'Title 1']);
@@ -94,7 +99,7 @@ describe('every injected column has a place', () => {
     const list = fn.slice(0, fn.indexOf('auditCols.forEach'));
     const code = list.replace(/\/\/.*$/gm, '');
     const literals = [...code.matchAll(/'([^']+)'/g)].map(m => m[1]);
-    const placed = new Set([...WORK_AFTER_URL, ...[].concat(...TAIL_GROUPS)]);
+    const placed = new Set([...LEAD, ...WORK_AFTER_URL, ...[].concat(...TAIL_GROUPS)]);
     for (const col of literals) {
       assert.ok(col.startsWith('_') || placed.has(col), `${col} has no place in column-order.js`);
     }
