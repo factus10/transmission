@@ -6,6 +6,8 @@ major-version codenames drawn from The Smiths.
 
 ## [Unreleased]
 
+## [2.30.0] — "Please, Please, Please, Let Me Get What I Want"
+
 ### Added
 
 - **Every sitemap page can say why it exists.** The node editor has a new **Purpose** section, above Notes: the job the page does, who it's for, why it matters and what success looks like. It's markdown, written for the client, and it's kept apart from **Notes**, which stays the audit's internal working log. An empty Purpose offers an optional starter outline (**Insert starter outline**) that you can rewrite or delete; an outline left untouched saves as blank. Pages with a purpose show a green **U** badge in the Sitemap, the **Build** filter has *Has purpose* / *No purpose*, Cmd+F searches purpose text, and the Migration Tracker's Sitemap Plan and *Filtered nodes → Excel* export can include a **Purpose** column. A Target Spec can carry a **Purpose default** that fills blank nodes, like its build guidance and writer brief defaults. Purpose is saved in a new **Page_Purpose** column on the Sitemap sheet.

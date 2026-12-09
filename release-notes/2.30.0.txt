@@ -1,0 +1,1 @@
+Sitemap pages can now say why they exist. A new Purpose section in the node editor records the job a page does, who it is for and what success looks like, written for the client and kept apart from your internal Notes. Reports → Page Guides turns those purposes into a client-ready document with one section per page, as Word, PDF or HTML, and never includes Notes.
