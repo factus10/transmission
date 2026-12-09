@@ -587,6 +587,7 @@ function buildMenu() {
         { label: 'Migration Direction Brief…', click: send('menu-report-assignee-brief') },
         { label: 'Migration Checklist…',    click: send('menu-report-migration-checklist') },
         { label: 'Build Status…',           click: send('menu-report-build-status') },
+        { label: 'Page Guides…',            click: send('menu-page-guides') },
         { label: 'Net New Content Brief…',  click: send('menu-report-net-new') },
         { label: 'Redirect Map Report…',    click: send('menu-report-redirect-map') }
       ]
@@ -859,7 +860,7 @@ const NAV_HEADER_TO_KEY = {
   'Build_Pattern': 'buildPattern', 'Build_Guidance': 'buildGuidance', 'Writer_Brief': 'writerBrief',
   'Page_Status': 'pageStatus', 'Build_Assignee': 'buildAssignee', 'Write_Assignee': 'writeAssignee',
   'Migrate_Assignee': 'migrateAssignee', 'Node_Audiences': 'audiences',
-  'Hide_In_Visual_Sitemap': 'hideInVisual'
+  'Hide_In_Visual_Sitemap': 'hideInVisual', 'Page_Purpose': 'purpose'
 };
 
 function navTreeFromFlatNodes(flatNodes) {
@@ -984,7 +985,9 @@ function parseNavSheet(worksheet) {
     audiences:    h.indexOf('Node_Audiences'),
     // Kept in the sitemap (mapping, reports, redirects) but not drawn in the
     // Visual Sitemap — renderer: isNavHiddenInVisual()
-    hideInVisual: h.indexOf('Hide_In_Visual_Sitemap')
+    hideInVisual: h.indexOf('Hide_In_Visual_Sitemap'),
+    // Why the page exists (markdown, client-facing — feeds the Page Guides export)
+    purpose:      h.indexOf('Page_Purpose')
   };
 
   if (idx.number === -1 || idx.label === -1 || idx.id === -1) return null;
@@ -1027,6 +1030,7 @@ function parseNavSheet(worksheet) {
       migrateAssignee: idx.migrateAssignee >= 0 ? String(r[idx.migrateAssignee] || '') : '',
       audiences:    idx.audiences >= 0 ? String(r[idx.audiences] || '') : '',
       hideInVisual: idx.hideInVisual >= 0 ? String(r[idx.hideInVisual] || '') : '',
+      purpose:      idx.purpose >= 0 ? String(r[idx.purpose] || '') : '',
       children:     []
     };
     nodes.push(node);
@@ -1689,7 +1693,8 @@ function parsePatternLibrarySheet(worksheet) {
       // Target-spec additions (appended columns; absent in older sheets → defaults)
       kind: String(rawData[i][6] || '').trim() || 'Page Template', // 'Page Template' | 'Content Model'
       migrationMappingDefault: String(rawData[i][7] || ''),
-      fields: String(rawData[i][8] || '')
+      fields: String(rawData[i][8] || ''),
+      purposeDefault: String(rawData[i][9] || '')
     });
   }
   return entries;
@@ -1698,7 +1703,7 @@ function parsePatternLibrarySheet(worksheet) {
 function writePatternLibrarySheet(workbook, library) {
   if (!Array.isArray(library)) return;
   const sheetName = 'PatternLibrary';
-  const HEADER = ['Pattern_Name', 'Description', 'Build_Guidance_Default', 'Writer_Brief_Default', 'Default_Migration_Track', 'Notes', 'Kind', 'Migration_Mapping_Default', 'Fields'];
+  const HEADER = ['Pattern_Name', 'Description', 'Build_Guidance_Default', 'Writer_Brief_Default', 'Default_Migration_Track', 'Notes', 'Kind', 'Migration_Mapping_Default', 'Fields', 'Purpose_Default'];
   const entries = library.filter(e => String(e?.patternName || '').trim());
   if (entries.length === 0) {
     writeEmptyStructuralSheet(workbook, sheetName, HEADER);
@@ -1715,7 +1720,8 @@ function writePatternLibrarySheet(workbook, library) {
     clampCell(e.notes || ''),
     e.kind || 'Page Template',
     clampCell(e.migrationMappingDefault || ''),
-    clampCell(e.fields || '')
+    clampCell(e.fields || ''),
+    clampCell(e.purposeDefault || '')
   ]));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   if (workbook.SheetNames.includes(sheetName)) {
@@ -2004,7 +2010,7 @@ function writeWorkbook(filePath, headers, rows, newNavNodes, allNavNodes, projec
           nsData[0] = nsHeaders;
         }
         // Phase 2, Chunk α: build / write metadata columns
-        const ensureCols = ['Build_Pattern', 'Build_Guidance', 'Writer_Brief', 'Page_Status', 'Build_Assignee', 'Write_Assignee', 'Migrate_Assignee', 'Node_Audiences', 'Hide_In_Visual_Sitemap'];
+        const ensureCols = ['Build_Pattern', 'Build_Guidance', 'Writer_Brief', 'Page_Status', 'Build_Assignee', 'Write_Assignee', 'Migrate_Assignee', 'Node_Audiences', 'Hide_In_Visual_Sitemap', 'Page_Purpose'];
         ensureCols.forEach(c => {
           if (!nsHeaders.includes(c)) {
             nsHeaders.push(c);
@@ -2045,7 +2051,8 @@ function writeWorkbook(filePath, headers, rows, newNavNodes, allNavNodes, projec
           writeAssignee:  nsHeaders.indexOf('Write_Assignee'),
           migrateAssignee: nsHeaders.indexOf('Migrate_Assignee'),
           audiences:      nsHeaders.indexOf('Node_Audiences'),
-          hideInVisual:   nsHeaders.indexOf('Hide_In_Visual_Sitemap')
+          hideInVisual:   nsHeaders.indexOf('Hide_In_Visual_Sitemap'),
+          purpose:        nsHeaders.indexOf('Page_Purpose')
         };
 
         const rebuilt = [nsData[0]];
@@ -2080,6 +2087,7 @@ function writeWorkbook(filePath, headers, rows, newNavNodes, allNavNodes, projec
           if (colIdx.migrateAssignee >= 0) newRow[colIdx.migrateAssignee] = node.migrateAssignee || '';
           if (colIdx.audiences      >= 0) newRow[colIdx.audiences]      = node.audiences      || '';
           if (colIdx.hideInVisual   >= 0) newRow[colIdx.hideInVisual]   = node.hideInVisual   || '';
+          if (colIdx.purpose        >= 0) newRow[colIdx.purpose]        = clampCell(node.purpose || '');
           rebuilt.push(newRow);
         }
 
@@ -2091,7 +2099,7 @@ function writeWorkbook(filePath, headers, rows, newNavNodes, allNavNodes, projec
         const nsHeaders = ['ID', 'Number', 'ParentNumber', 'Label', 'Path', 'SortID', 'Computed Path', 'Breadcrumb',
                            'RefNodeID', 'InMenu', 'URL', 'Url_Path', 'Breadcrumb_Parent', 'Collapse', 'Notes', 'Phase', 'Node_Type', 'Nav_Layer',
                            'Build_Pattern', 'Build_Guidance', 'Writer_Brief', 'Page_Status',
-                           'Build_Assignee', 'Write_Assignee', 'Migrate_Assignee', 'Node_Audiences', 'Hide_In_Visual_Sitemap'];
+                           'Build_Assignee', 'Write_Assignee', 'Migrate_Assignee', 'Node_Audiences', 'Hide_In_Visual_Sitemap', 'Page_Purpose'];
         const rebuilt = [nsHeaders];
         for (const node of allNavNodes) {
           rebuilt.push([
@@ -2102,7 +2110,7 @@ function writeWorkbook(filePath, headers, rows, newNavNodes, allNavNodes, projec
             clampCell(node.notes || ''), node.phase || '', node.nodeType || '', node.navLayer || '',
             node.buildPattern || '', clampCell(node.buildGuidance || ''), clampCell(node.writerBrief || ''), node.pageStatus || '',
             node.buildAssignee || '', node.writeAssignee || '', node.migrateAssignee || '', node.audiences || '',
-            node.hideInVisual || ''
+            node.hideInVisual || '', clampCell(node.purpose || '')
           ]);
         }
         workbook.Sheets[nsName] = XLSX.utils.aoa_to_sheet(rebuilt);
@@ -4569,6 +4577,26 @@ ipcMain.handle('export-viz-png', async (event, { html, defaultName }) => {
     return { success: false, error: e.message };
   } finally {
     if (win) { try { win.close(); } catch (_) {} }
+  }
+});
+
+// Page Guides as a Word document. The renderer sends the guide MODEL (never
+// a node's Notes — see src/page-guides.js); the package is built here because
+// JSZip lives in main.
+ipcMain.handle('export-page-guides-docx', async (event, { model, defaultName }) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: 'Export Page Guides as Word',
+    defaultPath: defaultName || 'page-guides.docx',
+    filters: [{ name: 'Word Document', extensions: ['docx'] }]
+  });
+  if (result.canceled) return { success: false, error: 'Cancelled' };
+  try {
+    const PageGuides = require('./src/page-guides');
+    const buf = await PageGuides.buildDocx(model || {}, require('jszip'));
+    fs.writeFileSync(result.filePath, buf);
+    return { success: true, filePath: result.filePath };
+  } catch (e) {
+    return { success: false, error: e.message };
   }
 });
 

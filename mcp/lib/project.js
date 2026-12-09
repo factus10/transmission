@@ -974,6 +974,9 @@ class Project {
         nodeType: type, phase: node.phase, pageStatus: node.pageStatus, externalUrl: node.url,
         refNodeId: node.refNodeId, builder: node.buildAssignee, writer: node.writeAssignee, migrator: node.migrateAssignee,
         audiences: node.audiences,  // who the section is for (CSV), set on the node itself
+        // Why the page exists (markdown, written for the client). Never Notes,
+        // which is the audit's internal working log.
+        purpose: String(node.purpose || '').trim(),
         // Left out of the Visual Sitemap diagram only; still a real node.
         hiddenInDiagram: node.hideInVisual === 'Y' || node.hideInVisual === true
       });

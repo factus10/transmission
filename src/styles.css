@@ -3087,6 +3087,7 @@ body.dragging-popover iframe { pointer-events: none !important; }
 :root[data-theme="dark"] .ne-build-pattern  { background: #172554; color: #93c5fd; }
 :root[data-theme="dark"] .ne-build-guidance { background: #06281f; color: #6ee7b7; }
 :root[data-theme="dark"] .ne-build-brief    { background: #2e1065; color: #d8b4fe; }
+:root[data-theme="dark"] .ne-build-purpose  { background: #052e16; color: #86efac; }
 :root[data-theme="dark"] .ne-build-warning:hover { background: #422006; }
 /* Sitemap NEW / phase badges — solid bright fills glare on dark; tone them down. */
 :root[data-theme="dark"] .ne-net-new-badge { background: #78350f; color: #fde68a; }
@@ -5239,6 +5240,7 @@ body.dragging-modal, body.dragging-modal * { cursor: grabbing !important; }
 .ne-build-pattern  { background: #dbeafe; color: #1e40af; }
 .ne-build-guidance { background: #ecfdf5; color: #047857; }
 .ne-build-brief    { background: #f3e8ff; color: #6b21a8; }
+.ne-build-purpose  { background: #dcfce7; color: #166534; }
 .ne-assignee-chip {
   display: inline-flex;
   align-items: center;
@@ -5515,6 +5517,7 @@ body.dragging-modal, body.dragging-modal * { cursor: grabbing !important; }
 .nne-pill-write      { background: #f3e8ff; color: #6b21a8; }
 .nne-pill-migrate    { background: #fef3c7; color: #92400e; }
 .nne-pill-audience   { background: #ffe4e6; color: #9f1239; }
+.nne-pill-purpose    { background: #dcfce7; color: #166534; }
 :root[data-theme="dark"] .nne-pill-identity   { background: #334155; color: #cbd5e1; }
 :root[data-theme="dark"] .nne-pill-addressing { background: #134e4a; color: #5eead4; }
 :root[data-theme="dark"] .nne-pill-notes      { background: #334155; color: #cbd5e1; }
@@ -5522,6 +5525,7 @@ body.dragging-modal, body.dragging-modal * { cursor: grabbing !important; }
 :root[data-theme="dark"] .nne-pill-write      { background: #2e1065; color: #c4b5fd; }
 :root[data-theme="dark"] .nne-pill-migrate    { background: #422006; color: #fcd34d; }
 :root[data-theme="dark"] .nne-pill-audience   { background: #4c0519; color: #fda4af; }
+:root[data-theme="dark"] .nne-pill-purpose    { background: #052e16; color: #86efac; }
 
 /* Node editor — Audience section */
 .nne-audiences { margin-top: 8px; }

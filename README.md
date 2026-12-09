@@ -124,7 +124,9 @@ The migration delivery deliverable lives on the **sitemap**: each node carries B
 - **Page Statuses + Assignees** managed in **Project Settings → Migration** tab. Both are inline-addable from the node editor (`+ New…`) with auto-color-cycling for new statuses. Assignee usage counts now span build / write / migrate.
 - **Markdown toolbars** on the node editor's Build Guidance, Writer Brief, and Migration Notes textareas (bold/italic/code/link/lists/headings/quote).
 - **Prev/Next navigation** through nodes in tree pre-order, directly from the node editor header.
-- **Positive build indicators** on every sitemap row: status pill, `P` (pattern), `G` (build guidance), `W` (writer brief), assignee chips. Indicators only appear when the field is set, so blank rows stay clean.
+- **Positive build indicators** on every sitemap row: status pill, `U` (purpose), `P` (pattern), `G` (build guidance), `W` (writer brief), assignee chips. Indicators only appear when the field is set, so blank rows stay clean.
+- **Purpose** on every sitemap node (the `Page_Purpose` column) — why the page exists: the job it does, who it's for, why it matters, what success looks like. Written for the client and kept apart from Notes (the audit's internal log). Optional starter outline; Build filter *Has / No purpose*; a Purpose export column; a Target Spec **Purpose default**.
+- **Page Guides** (`Reports → Page Guides…`, or the Sitemap's **Export ▾**) — a client-facing document with one section per page: location, URL, audiences, page type, Purpose and the current pages feeding it (build guidance and writer brief optional). Word (.docx) or PDF/HTML; all pages, the filtered set, or one branch; pages without a purpose listed or left out. Notes are never included.
 - **Migration Direction Brief** (`Reports → Migration Direction Brief…`) — a per-person worklist for any of the three roles (Writer / Builder / Migrator), grouped by spec, leading with the type-level reference and listing the pages that follow it.
 - **Migration Tracker Export** (`File → Export…` → Migration Tracker, or `Migration → Migration Tracker…`) produces a multi-sheet xlsx for engineering: Sitemap Plan (with a Migrator column), Source Pages (with Content Type / Renders As / Target Content Type), Redirects, Archive.
 
@@ -537,6 +539,7 @@ Client-facing reports available from the Reports menu, all exportable as PDF or 
 - **Component Inventory** — summary stats (pages audited, distinct patterns, one-off count), full per-pattern table (category, complexity, page count, MRA breakdown), one-off pattern flags, and top co-occurring pattern pairs
 - **Content Type Crosswalk** — one row per current content type → renders-as → target (new-CMS) content type → target spec → migration track, with page volume, MRA breakdown, and a "no crosswalk" flag for current types lacking a registry entry. For the CMS architect planning the type migration.
 - **Migration Direction Brief** — a per-person worklist for the Writer, Builder, or Migrator role, grouped by spec, leading with the type-level reference (writer brief / build guidance / migration mapping) and listing the pages that follow it.
+- **Page Guides** — the client's per-page reference: why each page exists (its Purpose), where it sits, who it serves and what feeds it. Exports as Word, PDF or HTML, and never includes Notes.
 
 All reports use a shared infrastructure (`buildReportShell()`, `showReport()`, `exportReport()`) and can be exported as PDF or HTML from the progress modal.
 

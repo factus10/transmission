@@ -665,6 +665,9 @@ function bindIPCListeners() {
   if (window.electronAPI.onMenuReportDesignPatterns) {
     window.electronAPI.onMenuReportDesignPatterns(() => reportDesignPatterns());
   }
+  if (window.electronAPI.onMenuPageGuides) {
+    window.electronAPI.onMenuPageGuides(() => openPageGuidesDialog());
+  }
   if (window.electronAPI.onMenuReportBuildStatus) {
     window.electronAPI.onMenuReportBuildStatus(() => reportBuildStatus());
   }
@@ -1329,7 +1332,7 @@ function loadData({ filePath, headers, rows, urlColumn, navTree, dataSheets, she
     // sanitizeText handles the Mac-Roman + UTF-8-as-Latin-1 patterns the user's
     // sanitizer already catches on paste/blur; this catches existing data that
     // was loaded from the sheet.
-    const MOJI_FIELDS = ['label', 'path', 'breadcrumb', 'computedPath', 'notes', 'buildGuidance', 'writerBrief'];
+    const MOJI_FIELDS = ['label', 'path', 'breadcrumb', 'computedPath', 'notes', 'buildGuidance', 'writerBrief', 'purpose'];
     let mojiNodeCount = 0;
     state.navNodes.forEach(n => {
       let nodeChanged = false;
@@ -1797,7 +1800,7 @@ function navSearchMatches(query) {
     if (!present.has(node.id)) return;
     const hay = [
       node.label, node.breadcrumb, node.number, node.computedPath, node.path,
-      node.url, node.notes, node.buildPattern, node.pageStatus,
+      node.url, node.notes, node.purpose, node.buildPattern, node.pageStatus,
       node.buildAssignee, node.writeAssignee, node.migrateAssignee, node.audiences,
     ].map(v => String(v == null ? '' : v).toLowerCase()).join('  ');
     if (hay.includes(query)) matches.push({ nodeId: node.id });
@@ -8651,7 +8654,8 @@ function buildSavePayload({ fullNav = false, drainLog = true } = {}) {
       writeAssignee: n.writeAssignee || '',
       migrateAssignee: n.migrateAssignee || '',
       audiences: n.audiences || '',
-      hideInVisual: n.hideInVisual || ''
+      hideInVisual: n.hideInVisual || '',
+      purpose: n.purpose || ''
     }));
   }
 
@@ -12821,6 +12825,10 @@ function openPatternLibraryEditor() {
           <select id="_pl-d-track">${trackOpts(e.defaultMigrationTrack || '')}</select>
         </div>
         <div class="pl-detail-row pl-detail-row-block">
+          <label>Purpose default <span class="pl-hint">Markdown. Drops into a node's Purpose when this spec is assigned and the field is blank. Usually left empty — a purpose is page-specific.</span></label>
+          <textarea id="_pl-d-purpose" rows="3">${escapeHtml(e.purposeDefault || '')}</textarea>
+        </div>
+        <div class="pl-detail-row pl-detail-row-block">
           <label>Build Guidance default <span class="pl-hint">Markdown. Drops into a node's Build Guidance when this spec is assigned and the field is blank.</span></label>
           <textarea id="_pl-d-build" rows="5">${escapeHtml(e.buildGuidanceDefault || '')}</textarea>
         </div>
@@ -12862,6 +12870,7 @@ function openPatternLibraryEditor() {
     if (get('#_pl-d-track')) r.defaultMigrationTrack = get('#_pl-d-track').value;
     if (get('#_pl-d-build')) r.buildGuidanceDefault = sanitizeText(get('#_pl-d-build').value);
     if (get('#_pl-d-write')) r.writerBriefDefault = sanitizeText(get('#_pl-d-write').value);
+    if (get('#_pl-d-purpose')) r.purposeDefault = sanitizeText(get('#_pl-d-purpose').value);
     if (get('#_pl-d-migmap')) r.migrationMappingDefault = sanitizeText(get('#_pl-d-migmap').value);
     if (get('#_pl-d-fields')) r.fields = sanitizeText(get('#_pl-d-fields').value);
     if (get('#_pl-d-notes')) r.notes = sanitizeText(get('#_pl-d-notes').value);
@@ -16451,6 +16460,11 @@ function setupNavTree() {
   if (filteredExportBtn) filteredExportBtn.addEventListener('click', () => {
     exportMenu.classList.add('hidden');
     openNavNodesExportDialog();
+  });
+  const pageGuidesBtn = $('btn-nav-export-page-guides');
+  if (pageGuidesBtn) pageGuidesBtn.addEventListener('click', () => {
+    exportMenu.classList.add('hidden');
+    openPageGuidesDialog();
   });
 
   // Column resize handles are wired in init (setupNavEditorColumnResize(prefs)),
@@ -23058,18 +23072,24 @@ function addNavRootNode() {
 function applyPatternToNode(pattern, dialog) {
   const bTa = dialog.querySelector('#_nne-bguidance');
   const wTa = dialog.querySelector('#_nne-wbrief');
+  const pTa = dialog.querySelector('#_nne-purpose');
   if (!bTa || !wTa) return;
 
   const bCurrent = bTa.value.trim();
   const wCurrent = wTa.value.trim();
+  // An untouched starter outline counts as blank — the spec's default may replace it.
+  const pCurrent = pTa && !isNavPurposeScaffoldOnly(pTa.value) ? pTa.value.trim() : '';
   const bDefault = String(pattern.buildGuidanceDefault || '');
   const wDefault = String(pattern.writerBriefDefault || '');
+  const pDefault = String(pattern.purposeDefault || '');
 
   const conflicts = [];
+  if (pTa && pCurrent && pDefault) conflicts.push({ field: 'purpose', label: 'Purpose', ta: pTa, current: pCurrent, def: pDefault });
   if (bCurrent && bDefault) conflicts.push({ field: 'build', label: 'Build Guidance', ta: bTa, current: bCurrent, def: bDefault });
   if (wCurrent && wDefault) conflicts.push({ field: 'write', label: 'Writer Brief',   ta: wTa, current: wCurrent, def: wDefault });
 
   // Silently fill any blank field with the pattern's default
+  if (pTa && !pCurrent && pDefault) { pTa.value = pDefault; pTa.dispatchEvent(new Event('input')); }
   if (!bCurrent && bDefault) bTa.value = bDefault;
   if (!wCurrent && wDefault) wTa.value = wDefault;
 
@@ -23185,6 +23205,9 @@ function populateNavBuildFilter() {
     `<optgroup label="By guidance">` +
       opt('__guidance__has', 'Has build guidance or writer brief') +
       opt('__guidance__none', 'No guidance content') +
+    `</optgroup>` +
+    `<optgroup label="By purpose">` +
+      opt('__purpose__has', 'Has purpose') + opt('__purpose__none', 'No purpose') +
     `</optgroup>`;
   // Restore prior selection if it still exists.
   if ([...sel.options].some(o => o.value === current)) sel.value = current;
@@ -23213,6 +23236,8 @@ function matchesNavBuildFilter(node, filter) {
     case '__pattern__none': return !String(node.buildPattern || '').trim();
     case '__guidance__has': return !!String(node.buildGuidance || '').trim() || !!String(node.writerBrief || '').trim();
     case '__guidance__none':return !String(node.buildGuidance || '').trim() && !String(node.writerBrief || '').trim();
+    case '__purpose__has':  return !!navNodePurpose(node);
+    case '__purpose__none': return !navNodePurpose(node);
   }
   // status:NAME or assignee:NAME for per-value filters (not yet wired in UI; supported for future)
   if (filter.startsWith('status:'))   return node.pageStatus === filter.slice(7);
@@ -23235,12 +23260,13 @@ function buildNavRowBuildIndicators(node) {
   const writer   = String(node.writeAssignee || '').trim();
   const guidance = String(node.buildGuidance || '').trim();
   const brief    = String(node.writerBrief || '').trim();
+  const purpose  = navNodePurpose(node);
   const warnings = computeNodeReadinessWarnings(node);
   // Only the node's OWN audiences get a chip — marking every inherited
   // descendant would paint a whole branch and hide where the setting lives.
   const audiences = nodeOwnAudiences(node);
 
-  if (!status && !pattern && !builder && !writer && !guidance && !brief && !audiences.length && warnings.length === 0) return null;
+  if (!status && !pattern && !builder && !writer && !guidance && !brief && !purpose && !audiences.length && warnings.length === 0) return null;
 
   const wrap = document.createElement('span');
   wrap.className = 'ne-build-indicators';
@@ -23266,6 +23292,14 @@ function buildNavRowBuildIndicators(node) {
     wrap.appendChild(pill);
   }
 
+  if (purpose) {
+    const u = document.createElement('span');
+    u.className = 'ne-build-badge ne-build-purpose';
+    u.textContent = 'U';
+    const firstLine = purpose.split('\n').map(l => l.replace(/[*_#>`]/g, '').trim()).find(Boolean) || '';
+    u.title = 'Purpose: ' + (firstLine.length > 140 ? firstLine.slice(0, 140) + '…' : firstLine);
+    wrap.appendChild(u);
+  }
   if (pattern) {
     const p = document.createElement('span');
     p.className = 'ne-build-badge ne-build-pattern';
@@ -23514,6 +23548,31 @@ function sortNodesForNavigation(nodes) {
   return result;
 }
 
+/** Starter outline for a node's Purpose. Offered (never enforced) when the
+ *  field is empty; see isNavPurposeScaffoldOnly() for why an untouched copy
+ *  saves as blank. */
+const NAV_PURPOSE_SCAFFOLD = [
+  '**What this page does:** ',
+  '**The question or job it answers (and for whom):** ',
+  '**Why it matters:** ',
+  '**What success looks like:** '
+].join('\n');
+
+/** True when text is the starter outline with nothing written into it —
+ *  saving that would make the node count as "has purpose" (and put four empty
+ *  prompts into a client's Page Guide) without anyone having written one. */
+function isNavPurposeScaffoldOnly(text) {
+  const norm = (t) => String(t || '').split('\n').map(l => l.trim()).filter(Boolean).join('\n');
+  const v = norm(text);
+  return !!v && v === norm(NAV_PURPOSE_SCAFFOLD);
+}
+
+/** A node's purpose, or '' when it has none (or only an untouched scaffold). */
+function navNodePurpose(node) {
+  const p = String((node && node.purpose) || '').trim();
+  return (p && !isNavPurposeScaffoldOnly(p)) ? p : '';
+}
+
 function openNavNodeEditor(node) {
   // Reuse the existing modal if one's already open (e.g., prev/next navigation).
   // Avoids the destroy-recreate flash, which is also an accessibility concern.
@@ -23671,11 +23730,21 @@ function openNavNodeEditor(node) {
         </div>
       </div>
 
+      <!-- Purpose: why the page exists (client-facing; feeds Page Guides) -->
+      <div class="nne-section">
+        <div class="nne-section-header">
+          <span class="nne-section-pill nne-pill-purpose">Purpose</span>
+          <span style="font-size:11px;color:var(--text-muted);">Why this page exists: the job it does, why it matters, what success looks like. Written for the client; appears in Page Guides.</span>
+        </div>
+        <textarea id="_nne-purpose" rows="5" placeholder="${escapeHtml(NAV_PURPOSE_SCAFFOLD)}" style="width:100%;margin-top:10px;padding:8px 10px;border:1px solid var(--border);border-radius:4px;font-size:12px;font-family:var(--font-mono);resize:vertical;box-sizing:border-box;">${escapeHtml(node.purpose || '')}</textarea>
+        <button id="_nne-purpose-scaffold" type="button" class="btn btn-sm btn-ghost${String(node.purpose || '').trim() ? ' hidden' : ''}" style="margin-top:4px;font-size:11px;">Insert starter outline</button>
+      </div>
+
       <!-- Notes -->
       <div class="nne-section">
         <div class="nne-section-header">
           <span class="nne-section-pill nne-pill-notes">Notes</span>
-          <span style="font-size:11px;color:var(--text-muted);">Internal IA / strategy commentary. Surfaces as a hover tooltip on the node.</span>
+          <span style="font-size:11px;color:var(--text-muted);">Internal IA / strategy commentary. Surfaces as a hover tooltip on the node. Never included in Page Guides.</span>
         </div>
         <textarea id="_nne-notes" rows="4" style="width:100%;margin-top:10px;padding:8px 10px;border:1px solid var(--border);border-radius:4px;font-size:12px;font-family:var(--font-mono);resize:vertical;box-sizing:border-box;">${escapeHtml(node.notes || '')}</textarea>
       </div>
@@ -23882,6 +23951,27 @@ function openNavNodeEditor(node) {
 
   // Markdown toolbars for the three markdown fields
   attachMarkdownToolbar(notesInp);
+  const purposeInp = dialog.querySelector('#_nne-purpose');
+  attachSanitizer(purposeInp);
+  attachMarkdownToolbar(purposeInp);
+  // Optional starter outline: only offered while the field is empty, and it's
+  // plain markdown the author can rewrite or delete — nothing is enforced.
+  const purposeScaffoldBtn = dialog.querySelector('#_nne-purpose-scaffold');
+  const syncPurposeScaffoldBtn = () => {
+    if (purposeScaffoldBtn) purposeScaffoldBtn.classList.toggle('hidden', !!purposeInp.value.trim());
+  };
+  purposeInp.addEventListener('input', syncPurposeScaffoldBtn);
+  if (purposeScaffoldBtn) {
+    purposeScaffoldBtn.addEventListener('click', () => {
+      if (purposeInp.value.trim()) return;
+      purposeInp.value = NAV_PURPOSE_SCAFFOLD;
+      // Cursor at the end of the first prompt line, ready to type
+      const firstEnd = NAV_PURPOSE_SCAFFOLD.indexOf('\n');
+      purposeInp.focus();
+      purposeInp.setSelectionRange(firstEnd, firstEnd);
+      syncPurposeScaffoldBtn();
+    });
+  }
   attachMarkdownToolbar(dialog.querySelector('#_nne-bguidance'));
   attachMarkdownToolbar(dialog.querySelector('#_nne-wbrief'));
 
@@ -24082,6 +24172,10 @@ function openNavNodeEditor(node) {
       if (newBcParent !== (node.breadcrumbParentId || '')) { node.breadcrumbParentId = newBcParent; state.navTreeDirty = true; setDirty(true); }
     }
     if (newNotes !== (node.notes || ''))         { node.notes     = newNotes;     state.navTreeDirty = true; setDirty(true); }
+    // Purpose — an untouched starter outline is not a purpose, so it saves as blank.
+    let newPurpose = sanitizeText(dialog.querySelector('#_nne-purpose').value);
+    if (isNavPurposeScaffoldOnly(newPurpose)) newPurpose = '';
+    if (newPurpose !== (node.purpose || ''))     { node.purpose   = newPurpose;   state.navTreeDirty = true; setDirty(true); }
     if (newPhase !== (node.phase || ''))         { node.phase     = newPhase;     state.navTreeDirty = true; setDirty(true); }
     if (newNodeType !== (node.nodeType || ''))   { node.nodeType  = newNodeType;  state.navTreeDirty = true; setDirty(true); }
 
@@ -27850,7 +27944,7 @@ function stripAuditorAppendix(html) {
 }
 
 function showReport(title, bodyHtml, exporterFn, opts = {}) {
-  bodyHtml = scopeDisclosureHtml() + bodyHtml;
+  if (!opts.noScopeBanner) bodyHtml = scopeDisclosureHtml() + bodyHtml;
   // Report bodies are built with colors hardcoded for a white background
   // (they're designed to double as the exported HTML/PDF, which always
   // renders on white regardless of the app's theme) — so the live in-app
@@ -28898,6 +28992,255 @@ async function runNavNodesExport(nodes, colKeys) {
   }
 }
 
+// ─── Page Guides (client-facing, one section per sitemap page) ────────────────
+//
+// Purpose (why a page exists) is written for the client; Notes is the audit's
+// working log. The guide is built from a plain model (see src/page-guides.js,
+// which renders it as HTML or .docx) and buildPageGuidesModel() never reads
+// node.notes — so nothing typed into Notes can reach a client through here.
+
+const PAGE_GUIDES_DEFAULTS = {
+  scope: 'all',          // 'all' | 'filtered' | 'branch'
+  branchId: '',
+  missing: 'list',       // 'list' (a closing section) | 'skip'
+  headings: 'nested',    // 'nested' (follow sitemap depth) | 'flat' (one level per page)
+  audiences: true, pattern: true, sources: true,
+  buildGuidance: false, writerBrief: false,
+  includePhased: false,
+};
+
+/** Which sitemap nodes can have a page guide. An alias's target has its own
+ *  section; an external link and a Fragment are not pages on the new site;
+ *  phased (Future/Stretch) pages are opt-in. */
+function pageGuidesEligible(node, includePhased) {
+  if (!node) return false;
+  if (node.refNodeId) return false;
+  if (String(node.url || '').trim()) return false;
+  if (node.nodeType === 'Fragment') return false;
+  if (!includePhased && String(node.phase || '').trim()) return false;
+  return true;
+}
+
+/** Build the Page Guides model. Returns { model, counts: { withPurpose, missing } }.
+ *  opts: PAGE_GUIDES_DEFAULTS keys, plus buildFilter / phaseFilter for scope 'filtered'. */
+function buildPageGuidesModel(opts = {}) {
+  const o = Object.assign({}, PAGE_GUIDES_DEFAULTS, opts);
+
+  // Depth-first over the tree itself (the editor's display order), with each
+  // node's parent — heading nesting has to agree with the order pages appear.
+  const ordered = [];
+  const parentOf = new Map();
+  (function walk(list, parent) {
+    (list || []).forEach(n => { ordered.push(n); if (parent) parentOf.set(n.id, parent); walk(n.children, n); });
+  })(state.navTree, null);
+
+  let inScope = null;
+  if (o.scope === 'filtered') {
+    inScope = new Set(getNavNodesForExport({ includePhased: true, includeRefs: true,
+      respectBuildFilter: !!o.buildFilter, buildFilter: o.buildFilter || '', phaseFilter: o.phaseFilter || '' }).map(n => n.id));
+  } else if (o.scope === 'branch') {
+    const root = state.navNodes.find(n => n.id === o.branchId);
+    inScope = new Set();
+    (function add(n) { if (!n) return; inScope.add(n.id); (n.children || []).forEach(add); })(root);
+  }
+  const candidates = ordered.filter(n => (!inScope || inScope.has(n.id)) && pageGuidesEligible(n, o.includePhased));
+
+  const included = new Set(candidates.filter(n => navNodePurpose(n)).map(n => n.id));
+  const withPurpose = included.size;
+  // Headers are organizing levels, not pages: never "missing" a purpose, but in
+  // nested mode one without a purpose still heads the pages beneath it.
+  const missingNodes = candidates.filter(n => n.nodeType !== 'Header' && !navNodePurpose(n));
+  const headingOnly = new Set();
+  const candidateIds = new Set(candidates.map(n => n.id));
+  if (o.headings === 'nested') {
+    candidates.forEach(n => {
+      if (included.has(n.id)) {
+        for (let p = parentOf.get(n.id); p; p = parentOf.get(p.id)) {
+          if (p.nodeType === 'Header' && !included.has(p.id) && candidateIds.has(p.id)) headingOnly.add(p.id);
+        }
+      }
+    });
+  }
+  const shown = candidates.filter(n => included.has(n.id) || headingOnly.has(n.id));
+  const shownIds = new Set(shown.map(n => n.id));
+  // Levels count SHOWN ancestors only, so a skipped page never leaves a gap in
+  // the outline (an H2 followed directly by an H4 breaks screen-reader navigation).
+  const levelOf = (n) => {
+    if (o.headings !== 'nested') return 2;
+    let lvl = 2;
+    for (let p = parentOf.get(n.id); p; p = parentOf.get(p.id)) if (shownIds.has(p.id)) lvl++;
+    return Math.min(6, lvl);
+  };
+
+  const audienceMap = o.audiences ? navEffectiveAudienceMap() : null;
+  const sources = o.sources ? navLiveSourcePagesByNode() : null;
+  const pages = shown.map(n => {
+    const base = { level: levelOf(n), label: n.label || '(unnamed)' };
+    if (headingOnly.has(n.id)) return Object.assign(base, { headingOnly: true });
+    return Object.assign(base, {
+      breadcrumb: n.breadcrumb || '',
+      url: computedPathToUrl(n.computedPath),
+      audiences: audienceMap ? ((audienceMap.get(n.id) || {}).audiences || []).filter(a => a && a !== AUDIENCE_NONE) : [],
+      pattern: o.pattern ? String(n.buildPattern || '').trim() : '',
+      purpose: navNodePurpose(n),
+      buildGuidance: o.buildGuidance ? String(n.buildGuidance || '').trim() : '',
+      writerBrief: o.writerBrief ? String(n.writerBrief || '').trim() : '',
+      sourcePages: sources ? (sources.get(n.id) || []) : [],
+    });
+  });
+
+  const ps = state.projectSettings || {};
+  const branchNode = o.scope === 'branch' ? state.navNodes.find(n => n.id === o.branchId) : null;
+  const dateStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const model = {
+    title: 'Page Guides',
+    metaLines: [[ps.clientName, ps.projectName].filter(Boolean).join(' — '), 'Generated ' + dateStr],
+    intro: 'Why each page on the new site exists: the job it does, who it serves, and what success looks like.' +
+      (branchNode ? ` This guide covers ${branchNode.breadcrumb || branchNode.label}.` : ''),
+    pages,
+    missing: o.missing === 'list'
+      ? missingNodes.map(n => ({ label: n.label || '(unnamed)', breadcrumb: n.breadcrumb || '', url: computedPathToUrl(n.computedPath) }))
+      : null,
+    missingLabel: 'No purpose recorded yet',
+  };
+  return { model, counts: { withPurpose, missing: missingNodes.length } };
+}
+
+/** Sitemap → Export → Page Guides… / Reports → Page Guides…: choose scope and
+ *  contents, then preview (HTML/PDF) or export a Word document. */
+function openPageGuidesDialog() {
+  if (!state.navNodes || state.navNodes.length === 0) {
+    showToast('No sitemap yet — Page Guides are written per sitemap page', 'error');
+    return;
+  }
+  const buildSel = document.getElementById('nav-build-filter');
+  const phaseSel = document.getElementById('nav-phase-filter');
+  const buildFilter = buildSel ? buildSel.value : '';
+  const phaseFilter = phaseSel ? phaseSel.value : '';
+  const filterActive = !!(buildFilter || phaseFilter);
+
+  const saved = Object.assign({}, PAGE_GUIDES_DEFAULTS, (state.projectSettings || {}).pageGuides || {});
+  // A single selected node in the Sitemap is the obvious branch to offer.
+  const sel = [...(state.navMultiSelected || [])];
+  let branchId = sel.length === 1 ? sel[0] : (state.navNodes.some(n => n.id === saved.branchId) ? saved.branchId : '');
+  let scope = saved.scope;
+  if (scope === 'filtered' && !filterActive) scope = 'all';
+  if (scope === 'branch' && !branchId) scope = 'all';
+  if (sel.length === 1) scope = 'branch';
+
+  const chk = (k, label, hint) => `<label style="display:flex;gap:7px;align-items:flex-start;font-size:13px;margin:0 0 5px;">
+      <input type="checkbox" data-opt="${k}" ${saved[k] ? 'checked' : ''} style="margin-top:2px;">
+      <span>${label}${hint ? `<br><span style="font-size:11px;color:var(--text-muted);">${hint}</span>` : ''}</span></label>`;
+  const radio = (name, value, label, on, extra = '') => `<label style="display:flex;gap:7px;align-items:flex-start;font-size:13px;margin:0 0 5px;">
+      <input type="radio" name="${name}" value="${value}" ${on ? 'checked' : ''} ${extra} style="margin-top:2px;"><span>${label}</span></label>`;
+  const head = (t) => `<div style="font-weight:600;font-size:12px;margin:12px 0 6px;">${t}</div>`;
+
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <div style="font-size:12px;color:var(--text-muted);">One section per sitemap page: where it sits, its URL, who it serves and its <b>Purpose</b>. Written for the client — a node's <b>Notes</b> are never included.</div>
+    ${head('Pages')}
+    ${radio('_pg-scope', 'all', 'All sitemap pages', scope === 'all')}
+    ${radio('_pg-scope', 'filtered', `Only pages matching the current Sitemap filters${filterActive ? '' : ' <span style="color:var(--text-muted);">(no filter active)</span>'}`, scope === 'filtered', filterActive ? '' : 'disabled')}
+    <label style="display:flex;gap:7px;align-items:center;font-size:13px;margin:0 0 5px;">
+      <input type="radio" name="_pg-scope" value="branch" ${scope === 'branch' ? 'checked' : ''}>
+      <span>One branch:</span>
+      <span id="_pg-branch-label" style="font-size:12px;color:var(--text-secondary);"></span>
+      <button type="button" id="_pg-branch-pick" class="btn btn-sm btn-ghost">Choose…</button>
+    </label>
+    ${chk('includePhased', 'Include phased pages (Future / Stretch)')}
+    ${head('Pages without a purpose')}
+    ${radio('_pg-missing', 'list', 'List them at the end, under “No purpose recorded yet”', saved.missing !== 'skip')}
+    ${radio('_pg-missing', 'skip', 'Leave them out', saved.missing === 'skip')}
+    ${head('Headings')}
+    ${radio('_pg-headings', 'nested', 'Follow the sitemap’s depth (sections contain their pages)', saved.headings !== 'flat')}
+    ${radio('_pg-headings', 'flat', 'One heading level for every page', saved.headings === 'flat')}
+    ${head('Each page shows')}
+    <div style="font-size:12px;color:var(--text-muted);margin:0 0 6px;">Location, URL and Purpose always; plus:</div>
+    ${chk('audiences', 'Audiences')}
+    ${chk('pattern', 'Page type (build pattern)')}
+    ${chk('sources', 'Current pages feeding it')}
+    ${chk('buildGuidance', 'Build guidance')}
+    ${chk('writerBrief', 'Writer brief')}
+    <div id="_pg-summary" style="margin-top:12px;font-size:12px;padding:8px 10px;border-radius:6px;background:var(--bg-hover);"></div>`;
+
+  const readOpts = () => {
+    const val = (name) => (body.querySelector(`input[name="${name}"]:checked`) || {}).value;
+    const o = { scope: val('_pg-scope') || 'all', missing: val('_pg-missing') || 'list', headings: val('_pg-headings') || 'nested', branchId };
+    body.querySelectorAll('input[data-opt]').forEach(c => { o[c.dataset.opt] = c.checked; });
+    return o;
+  };
+  const refresh = () => {
+    const b = state.navNodes.find(n => n.id === branchId);
+    body.querySelector('#_pg-branch-label').textContent = b ? (b.breadcrumb || b.label) : '(none chosen)';
+    const o = readOpts();
+    if (o.scope === 'branch' && !b) { body.querySelector('#_pg-summary').textContent = 'Choose a branch.'; return; }
+    const { counts } = buildPageGuidesModel(Object.assign({}, o, { buildFilter, phaseFilter }));
+    const total = counts.withPurpose + counts.missing;
+    body.querySelector('#_pg-summary').innerHTML = total
+      ? `<b>${counts.withPurpose}</b> of ${total} page${total !== 1 ? 's have' : ' has'} a purpose${counts.missing ? ` · ${counts.missing} without` : ''}.`
+      : 'No pages in this scope.';
+  };
+  body.addEventListener('change', refresh);
+  body.querySelector('#_pg-branch-pick').addEventListener('click', () => {
+    showMenuNodePicker((picked) => {
+      branchId = picked.id;
+      body.querySelector('input[name="_pg-scope"][value="branch"]').checked = true;
+      refresh();
+    }, { title: 'Page Guides for which branch?' });
+  });
+
+  const run = (api, format) => {
+    const o = readOpts();
+    if (o.scope === 'branch' && !state.navNodes.some(n => n.id === branchId)) { showToast('Choose a branch first', 'error'); return; }
+    // Remembered for next time; travels with the project on its next save.
+    state.projectSettings.pageGuides = o;
+    const { model, counts } = buildPageGuidesModel(Object.assign({}, o, { buildFilter, phaseFilter }));
+    if (!counts.withPurpose && !(model.missing && model.missing.length)) {
+      showToast('No page in this scope has a purpose yet — add one in the node editor’s Purpose section', 'error');
+      return;
+    }
+    api.close();
+    setTimeout(() => (format === 'docx' ? exportPageGuidesDocx(model) : previewPageGuides(model)), 0);
+  };
+
+  openModal({
+    title: 'Page Guides',
+    body, width: 560,
+    buttons: [
+      { label: 'Preview / PDF…', variant: 'ghost', closeOnClick: false, onClick: (api) => run(api, 'html') },
+      { label: 'Cancel', variant: 'ghost', value: null },
+      { label: 'Export Word…', variant: 'primary', primary: true, closeOnClick: false, onClick: (api) => run(api, 'docx') },
+    ],
+  });
+  refresh();
+}
+
+/** Show the guide in the report viewer, which offers PDF and HTML export. */
+function previewPageGuides(model) {
+  const title = model.title || 'Page Guides';
+  const body = window.PageGuides.toHtml(model);
+  // No scope banner: a guide has no totals for an out-of-scope site to skew
+  // (its source-page lists already leave those pages out).
+  showReport(title, body, (fmt) => exportReport(title, body, reportDefaultName(title), fmt, { noScopeBanner: true }), { noScopeBanner: true });
+}
+
+async function exportPageGuidesDocx(model) {
+  const ps = state.projectSettings || {};
+  const slug = (ps.projectName || ps.clientName || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const defaultName = `${slug || 'project'}-page-guides-${new Date().toISOString().slice(0, 10)}.docx`;
+  try {
+    const result = await window.electronAPI.exportPageGuidesDocx({ model, defaultName });
+    if (result && result.success) {
+      const n = model.pages.filter(p => !p.headingOnly).length;
+      showToast(`Page Guides exported (${n} page${n !== 1 ? 's' : ''}) — ${result.filePath.split(/[\\/]/).pop()}`, 'success');
+    } else if (result && result.error && result.error !== 'Cancelled') {
+      showToast('Export failed: ' + result.error, 'error');
+    }
+  } catch (e) {
+    showToast('Export failed: ' + e.message, 'error');
+  }
+}
+
 /** Column catalog for nav-node exports — shared by the Sitemap Plan sheet (Migration
  *  Tracker) and the Sitemap "Filtered nodes → Excel" export. Each entry:
  *  { key, label (header), wch (width), get(node, ctx) }. Order here is the export order. */
@@ -28909,6 +29252,7 @@ function navExportColumnDefs() {
     { key: 'pageBreadcrumb', label: 'Page Breadcrumb',  wch: 40, get: (n)    => pageBreadcrumbOf(n) },
     { key: 'label',        label: 'Label',              wch: 30, get: (n)    => n.label || '' },
     { key: 'url',          label: 'URL',                wch: 50, get: (n, c) => c.nodeUrl(n) },
+    { key: 'purpose',      label: 'Purpose',            wch: 60, get: (n)    => navNodePurpose(n) },
     { key: 'pageStatus',   label: 'Page Status',        wch: 14, get: (n)    => n.pageStatus || '' },
     { key: 'buildPattern', label: 'Build Pattern',      wch: 18, get: (n)    => n.buildPattern || '' },
     { key: 'builder',      label: 'Builder',            wch: 16, get: (n)    => n.buildAssignee || '' },
@@ -30395,6 +30739,52 @@ async function openAssigneeBriefReport() {
 }
 
 /** Gather the structured data behind a writer/builder brief (renderer-agnostic). */
+/** The live source pages placed on each sitemap node, as
+ *  Map(nodeId → [{ url, title, mergeCount }]), largest merge first.
+ *  "Live" = in scope (reportRows) and not Archive/Consolidate — those pages are
+ *  going away. `mergeCount` is how many distinct pages consolidate INTO that
+ *  page, matched on its current Address (the consolidation identity).
+ *  Shared by the Migration Direction Brief and Page Guides. */
+function navLiveSourcePagesByNode() {
+  const urlCol = state.urlColumn || 'Address';
+  const titleCol = state.headers.includes('Title 1') ? 'Title 1' : (state.headers.includes('Title') ? 'Title' : null);
+  const rows = reportRows();   // out-of-scope sites aren't being migrated
+  const assignedByNav = new Map();
+  const consolidateInto = new Map();
+  rows.forEach(r => {
+    if (rowIsConsolidate(r)) {
+      const tgt = consolidateTargetAddr(r);
+      if (tgt) {
+        if (!consolidateInto.has(tgt)) consolidateInto.set(tgt, []);
+        consolidateInto.get(tgt).push(r);
+      }
+    }
+    const id = String(r['Sitemap_ID'] || '').trim();
+    if (!id) return;
+    const eff = String(r[finalKkeCol()] || r[kkeCol()] || '').trim().toLowerCase();
+    if (eff === 'archive' || eff === 'consolidate') return;
+    if (!assignedByNav.has(id)) assignedByNav.set(id, []);
+    assignedByNav.get(id).push(r);
+  });
+  const mergeCountFor = (row) => {
+    const cur = String(row[urlCol] || '').trim();
+    const seen = new Set();
+    (consolidateInto.get(cur) || []).forEach(src => {
+      seen.add(String(src[urlCol] || '') || String(src['Sitemap_ID'] || ''));
+    });
+    return seen.size;
+  };
+  const out = new Map();
+  assignedByNav.forEach((list, id) => {
+    out.set(id, list.map(r => ({
+      url: String(r[urlCol] || '').trim(),
+      title: titleCol ? String(r[titleCol] || '').trim() : '',
+      mergeCount: mergeCountFor(r),
+    })).sort((a, b) => (b.mergeCount - a.mergeCount) || String(a.title || a.url).localeCompare(String(b.title || b.url))));
+  });
+  return out;
+}
+
 function gatherAssigneeBriefData(role, person) {
   // Three direction kinds, each with its own node assignee + node-level brief field
   // + spec-level (pattern-library) default. Migrator direction has no per-node brief
@@ -30414,42 +30804,10 @@ function gatherAssigneeBriefData(role, person) {
   const nodes = (state.navNodes || []).filter(n => String(n[assigneeField] || '').trim() === person);
   if (!nodes.length) { showToast(`No pages assigned to ${person} as ${roleLabel.toLowerCase()}`, 'info'); return null; }
 
-  const urlCol = state.urlColumn || 'Address';
-  const titleCol = state.headers.includes('Title 1') ? 'Title 1' : (state.headers.includes('Title') ? 'Title' : null);
-
-  // Live source pages assigned to each sitemap node (exclude Kill/Consolidate — those are going away).
+  // Live source pages per node — shared with the Page Guides export.
+  const sourcePagesByNode = navLiveSourcePagesByNode();
   const pageCounts = {};
-  const assignedByNav = new Map();
-  reportRows().forEach(r => {   // out-of-scope sites aren't being migrated
-    const id = String(r['Sitemap_ID'] || '').trim();
-    if (!id) return;
-    const eff = String(r[finalKkeCol()] || r[kkeCol()] || '').trim().toLowerCase();
-    if (eff === 'archive' || eff === 'consolidate') return;
-    pageCounts[id] = (pageCounts[id] || 0) + 1;
-    if (!assignedByNav.has(id)) assignedByNav.set(id, []);
-    assignedByNav.get(id).push(r);
-  });
-
-  // Pages being consolidated INTO another page, keyed by the master's stable Address identity.
-  // Lets each surviving page show how many old pages it absorbs ("merges N").
-  const consolidateInto = new Map();
-  reportRows().forEach(r => {   // out-of-scope sites aren't being migrated
-    if (!rowIsConsolidate(r)) return;
-    const tgt = consolidateTargetAddr(r);
-    if (!tgt) return;
-    if (!consolidateInto.has(tgt)) consolidateInto.set(tgt, []);
-    consolidateInto.get(tgt).push(r);
-  });
-  // Count distinct pages merging into a given live page — match on its current Address (identity).
-  const mergeCountFor = (row) => {
-    const cur = String(row[urlCol] || '').trim();
-    const seen = new Set();
-    (consolidateInto.get(cur) || []).forEach(src => {
-      const sid = String(src[urlCol] || '') || String(src['Sitemap_ID'] || '');
-      if (!seen.has(sid)) seen.add(sid);
-    });
-    return seen.size;
-  };
+  sourcePagesByNode.forEach((list, id) => { pageCounts[id] = list.length; });
 
   const patternByName = {};
   (state.patternLibrary || []).forEach(p => { if (p.patternName) patternByName[p.patternName] = p; });
@@ -30481,14 +30839,7 @@ function gatherAssigneeBriefData(role, person) {
     return {
       pattern: patName, count: grp.length, patDef, briefs,
       pages: grp.map(n => {
-        const sourcePages = (assignedByNav.get(n.id) || []).map(r => {
-          const mc = mergeCountFor(r);
-          return {
-            url: String(r[urlCol] || '').trim(),
-            title: titleCol ? String(r[titleCol] || '').trim() : '',
-            mergeCount: mc,
-          };
-        }).sort((a, b) => (b.mergeCount - a.mergeCount) || String(a.title || a.url).localeCompare(String(b.title || b.url)));
+        const sourcePages = sourcePagesByNode.get(n.id) || [];
         return {
           breadcrumb: n.breadcrumb || n.label || '(unnamed)',
           label: n.label || '',
