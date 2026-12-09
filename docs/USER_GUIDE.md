@@ -1425,6 +1425,7 @@ Open **Project → Target Spec Library…**, seed the 12 defaults, then fill eac
 - **Description**.
 - **Build guidance default** — standard build notes, for the Builder.
 - **Writer brief default** — standard content brief, for the Writer.
+- **Purpose default** — usually left empty, since a page's purpose is specific to it. Useful for a run of genuinely interchangeable pages.
 - **Migration mapping default** — the source → target field map and gotchas, for the Migrator (it applies even to scripted content).
 - **Fields** — the field schema, shown only for Content Models.
 - **Default Migration Track** and **Notes**.
@@ -1433,13 +1434,17 @@ Open **Project → Target Spec Library…**, seed the 12 defaults, then fill eac
 
 ### Annotate each node
 
-Open a node's editor; below its Migration notes are three sections, one per role:
+Open a node's editor. Above its Notes is **Purpose**: why the page exists, written for the client. It answers the question someone on the client team will ask months later (*why is this page here, and what is it supposed to do?*), so it travels with the node and into **Page Guides** (below). Keep it separate from **Notes**, which is the audit's working log and never leaves the team. When Purpose is empty, **Insert starter outline** drops in four prompts (*What this page does · The question or job it answers, and for whom · Why it matters · What success looks like*); rewrite or delete them freely. An outline you leave untouched saves as blank, so it never counts as a purpose.
+
+> **Example (Alpha University):** the *Majors* listing and the *Undergraduate Programs* overview look redundant on a sitemap. The reason for keeping both (Majors draws far more traffic, matches how people search, and serves choosing a field rather than choosing the school) belongs in Majors' Purpose, not in a meeting note.
+
+Below Notes are three sections, one per role:
 
 - **Build** — pick a **Pattern** (a spec), set the **Page status** and **Builder**, and add page-specific **Build guidance**.
 - **Write** — set the **Writer** and the **Writer brief**.
 - **Migrate** — set the **Migrator**. There's no per-node migrate brief; the field mapping lives on the spec's Migration mapping (note per-page exceptions in Migration notes).
 
-Picking a Pattern fills any **blank** Build guidance or Writer brief from that spec's defaults. If a field already has content, a **Keep / Append / Replace** dialog opens per field, so your writing is never silently overwritten. The editor's **← / →** arrows move you through nodes without closing it.
+Picking a Pattern fills any **blank** Purpose, Build guidance or Writer brief from that spec's defaults. If a field already has content, a **Keep / Append / Replace** dialog opens per field, so your writing is never silently overwritten. The editor's **← / →** arrows move you through nodes without closing it.
 
 > **Tip:** for a run of similar pages, set the same **Pattern** (plus Status and assignees) on all of them, but write just **one** brief — on the spec, or on one representative node. The Migration Direction Brief shows that one as the reference and lists the rest under it.
 
@@ -1454,7 +1459,7 @@ Both are also addable inline with **+ New…** right where they appear.
 
 ### Track the build
 
-Once any node has a status, the stats line appends **status tallies** (`5 built · 3 in progress · 2 blocked`). Filter the tree with the toolbar's **Build** dropdown — by status, assignee, pattern, or guidance presence. And each row shows positive-only indicators when metadata is set: a colored status pill; small **P** (pattern), **G** (build guidance), and **W** (writer brief) circles; and 🔧 builder / ✎ writer chips. Rows with no metadata stay clean.
+Once any node has a status, the stats line appends **status tallies** (`5 built · 3 in progress · 2 blocked`). Filter the tree with the toolbar's **Build** dropdown — by status, assignee, pattern, guidance presence, or whether a **Purpose** is written. And each row shows positive-only indicators when metadata is set: a colored status pill; small **U** (purpose), **P** (pattern), **G** (build guidance), and **W** (writer brief) circles; and 🔧 builder / ✎ writer chips. Rows with no metadata stay clean.
 
 ### Produce per-person worklists
 
@@ -1467,12 +1472,24 @@ Once any node has a status, the stats line appends **status tallies** (`5 built 
 
 The report groups that person's pages by spec, leads each group with the reference direction (the spec default plus any page-specific briefs), and lists the rest as followers. Under each sitemap node it also lists the **source page(s)** currently assigned to it; if other pages are being **consolidated into** one of those pages, that page gets a **merges N** flag so the writer knows the new page is absorbing content from N old ones. The summary line totals the consolidations folded in.
 
+### Give the client Page Guides
+
+**Reports → Page Guides…** (or **Export ▾ → Page Guides** in the Sitemap) builds a document with one section per page: its location, URL, audiences and page type, its **Purpose**, and the current pages feeding it. Build guidance and the writer brief are optional extras. A node's **Notes are never included**; that separation is the point.
+
+- **Pages:** all of them, only those matching your Sitemap filters, or one branch (select a single node first, or click **Choose…**). Aliases, external links and Fragments are left out; phased pages are opt-in.
+- **Pages without a purpose:** list them at the end under *No purpose recorded yet*, so the gaps are visible, or leave them out.
+- **Headings:** follow the sitemap's depth (a section heading contains its pages) or use one level for every page. Either way the headings are real, so Word builds a table of contents and screen readers can navigate the document. A heading typed inside a Purpose becomes bold text, so it can't pose as a page.
+- **Export Word…** writes a `.docx` the client can annotate and pass around. **Preview / PDF…** opens the report viewer, which saves PDF or HTML.
+
+The summary at the bottom of the dialog tells you how many pages in scope have a purpose, which makes it a quick progress check too.
+
 ### Hand off
 
 When the nodes are annotated, two commands carry the work to engineering: **Migration → Migration Tracker…** ([Migration Tracker Hand-off](#17-migration-tracker-hand-off)) and **Migration → Pre-Handoff Check…** ([Pre-flight & Hand-off](#18-pre-flight--hand-off)).
 
 ### Quick self-check
 
+- [ ] Every page the client will ask about has a **Purpose** (Build filter → *No purpose* shows the gaps)
 - [ ] Every build node has a **Pattern**, and each pattern has a default brief (or one reference page does)
 - [ ] **Builder / Writer / Migrator** are assigned wherever work is owned
 - [ ] **Page status** reflects where the build actually is
@@ -1636,6 +1653,7 @@ Reports are read-only views, generated on demand from the current file — run t
 ### For the build and engineering team
 
 - **Migration Direction Brief** — per-person worklists for the Writer, Builder, or Migrator, grouped by spec and led by the reference direction (supports custom templates — see [Templates](#19-templates)).
+- **Page Guides** — the client's per-page reference: each page's Purpose, location, URL, audiences and the pages feeding it. Word, PDF or HTML. Never includes Notes.
 - **Migration Checklist** — the migration on one page: a ready / not-ready headline, what happens to the pages (every decision, custom states included), redirect totals, and new pages to write. It points you to the Redirect Map Report for the rules and the Pre-Handoff Check for the blockers, rather than repeating them. The list of pages to update is in the audit-team appendix.
 - **Net New Content Brief** — the hand-off to writers, grouped by writer and then by section. It lists section landing pages whose sub-pages exist, new pages nothing on the current site maps to, and placeholder pages still to be written. Each shows its status, template and writer brief, and it flags pages with no writer or no brief. It ends with the jobs no page answers.
 - **Build Status** — the weekly progress view. It shows every page of the new site by **Page Status**, broken down by section and by person (builder, writer, migrator), with the blocked pages listed. Pages with no status yet are in the audit-team appendix. It leaves out headers, phased nodes, external links and aliases.

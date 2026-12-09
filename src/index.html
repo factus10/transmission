@@ -486,6 +486,7 @@
                 <button id="btn-nav-export-indented" class="ne-export-option">Indented columns (by level)</button>
                 <button id="btn-nav-export-flat" class="ne-export-option">Flat list (number, label, path, breadcrumb)</button>
                 <button id="btn-nav-export-filtered" class="ne-export-option">Filtered nodes → Excel (choose columns)…</button>
+                <button id="btn-nav-export-page-guides" class="ne-export-option">Page Guides (Word / PDF)…</button>
               </div>
             </div>
             <div class="nav-tb-sep"></div>
@@ -522,6 +523,10 @@
                 <optgroup label="By guidance">
                   <option value="__guidance__has">Has build guidance or writer brief</option>
                   <option value="__guidance__none">No guidance content</option>
+                </optgroup>
+                <optgroup label="By purpose">
+                  <option value="__purpose__has">Has purpose</option>
+                  <option value="__purpose__none">No purpose</option>
                 </optgroup>
               </select>
             </label>
@@ -1356,6 +1361,7 @@
   <div id="toast"></div>
 
   <script src="terminology.js"></script>
+  <script src="page-guides.js"></script>
   <script src="sitemap-layout.js"></script>
   <script src="sitemap-template.js"></script>
   <script src="treemap-template.js"></script>

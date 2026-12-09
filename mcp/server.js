@@ -174,7 +174,7 @@ const TOOLS = [
   },
   {
     name: 'get_sitemap',
-    description: 'The new-site sitemap tree (or one subtree) with page counts per node. Default depth 2; pass rootId to drill into a section, or depth 0 for everything (capped by maxNodes).',
+    description: 'The new-site sitemap tree (or one subtree) with page counts per node and each node\'s purpose (why the page exists, markdown) when one is written. Default depth 2; pass rootId to drill into a section, or depth 0 for everything (capped by maxNodes).',
     inputSchema: {
       type: 'object',
       properties: {
